@@ -9,8 +9,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Family Shopping List · רשימת קניות',
-        short_name: 'Shopping',
+        name: 'קניות - משפחת סופר על',
+        short_name: 'קניות - משפחת סופר על',
+        lang: 'he',
+        dir: 'rtl',
         id: '/',
         scope: '/',
         description: 'Shared family shopping list',
