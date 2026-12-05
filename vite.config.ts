@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'קניות - משפחת סופר על',
-        short_name: 'קניות - משפחת סופר על',
+        name: 'זלקניות',
+        short_name: 'זלקניות',
         lang: 'he',
         dir: 'rtl',
         id: '/',
