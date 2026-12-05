@@ -20,7 +20,8 @@ export function SignIn() {
   return (
     <section className="card hero">
       <Logo size={88} />
-      <h2>{t('appTitle')}</h2>
+      <h2>{t('appName')}</h2>
+      <p className="tagline">{t('appTagline')}</p>
       <p className="muted">{t('signInIntro')}</p>
       <button type="button" className="google-button" onClick={signIn}>
         <GoogleIcon />

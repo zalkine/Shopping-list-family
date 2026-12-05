@@ -3,13 +3,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 export type Lang = 'en' | 'he'
 
 const en = {
-  appTitle: 'Family Shopping List',
+  appTitle: 'Zalkniyot - the Zalkin family shopping list',
+  appName: 'זלקניות',
+  appTagline: 'The Zalkin family shopping list',
   language: 'Language',
   switchLang: 'עברית',
   switchLangLabel: 'Switch to Hebrew',
   loading: 'Loading…',
   notConfigured: 'The app is not configured yet: Supabase URL and key are missing.',
-  signInIntro: 'A shared shopping list for the family. Sign in with your Google account.',
+  signInIntro: 'Sign in with your Google account to see the list.',
   signInWithGoogle: 'Sign in with Google',
   signOut: 'Sign out',
   notInFamilyTitle: 'You are not in a family yet',
@@ -72,13 +74,15 @@ const en = {
 type Dict = typeof en
 
 const he: Dict = {
-  appTitle: 'רשימת קניות משפחתית',
+  appTitle: 'זלקניות - רשימת הקניות המשפחתית של זלקין',
+  appName: 'זלקניות',
+  appTagline: 'רשימת הקניות המשפחתית של זלקין',
   language: 'שפה',
   switchLang: 'English',
   switchLangLabel: 'Switch to English',
   loading: 'טוען…',
   notConfigured: 'האפליקציה עדיין לא מוגדרת: חסרים כתובת ומפתח של Supabase.',
-  signInIntro: 'רשימת קניות משותפת למשפחה. יש להתחבר עם חשבון Google.',
+  signInIntro: 'כדי לראות את הרשימה יש להתחבר עם חשבון Google.',
   signInWithGoogle: 'התחברות עם Google',
   signOut: 'התנתקות',
   notInFamilyTitle: 'עדיין לא הצטרפת למשפחה',

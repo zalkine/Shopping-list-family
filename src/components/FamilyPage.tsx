@@ -136,6 +136,12 @@ export function FamilyPage({ familyId, userId }: { familyId: string; userId: str
         )}
       </section>
 
+      <div className="signout-row">
+        <button type="button" onClick={() => supabase.auth.signOut()}>
+          {t('signOut')}
+        </button>
+      </div>
+
       <p role="status" aria-live="polite" className="status">
         {status}
       </p>

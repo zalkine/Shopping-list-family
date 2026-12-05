@@ -72,7 +72,10 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <Logo size={34} />
-          <h1>{t('appTitle')}</h1>
+          <h1>
+            {t('appName')}
+            <span className="sr-only"> - {t('appTagline')}</span>
+          </h1>
         </div>
         <nav aria-label="Main">
           {session && familyId && view === 'list' && (
@@ -86,7 +89,7 @@ export default function App() {
             </button>
           )}
           <LangToggle />
-          {session && (
+          {session && !familyId && (
             <button type="button" className="link-button subtle" onClick={() => supabase.auth.signOut()}>
               {t('signOut')}
             </button>
