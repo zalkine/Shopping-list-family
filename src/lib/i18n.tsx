@@ -54,6 +54,19 @@ const en = {
   saved: 'Saved',
   error: 'Error: {msg}',
   itemsCount: '{n}',
+  itemPlaceholder: 'Item, e.g. Milk',
+  qtyPlaceholder: 'Qty',
+  emptyTitle: 'Nothing to buy',
+  emptyText: 'Add the first item above.',
+  justNow: 'just now',
+  signInFooter: 'Only family members you invite can see the list.',
+  installTitle: 'Install the app',
+  installText: 'Add it to your phone’s home screen.',
+  install: 'Install',
+  notNow: 'Not now',
+  iosStep1: 'Tap the Share button at the bottom of Safari',
+  iosStep2: 'Scroll down and tap “Add to Home Screen”',
+  iosStep3: 'Tap “Add”. The app will appear with your other apps.',
 }
 
 type Dict = typeof en
@@ -108,12 +121,30 @@ const he: Dict = {
   saved: 'נשמר',
   error: 'שגיאה: {msg}',
   itemsCount: '{n}',
+  itemPlaceholder: 'פריט, למשל חלב',
+  qtyPlaceholder: 'כמות',
+  emptyTitle: 'אין מה לקנות',
+  emptyText: 'הוסיפו את הפריט הראשון למעלה.',
+  justNow: 'עכשיו',
+  signInFooter: 'רק בני משפחה שהוזמנו יכולים לראות את הרשימה.',
+  installTitle: 'התקנת האפליקציה',
+  installText: 'הוסיפו אותה למסך הבית בטלפון.',
+  install: 'התקנה',
+  notNow: 'לא עכשיו',
+  iosStep1: 'לחצו על כפתור השיתוף בתחתית Safari',
+  iosStep2: 'גללו למטה ולחצו על "הוספה למסך הבית"',
+  iosStep3: 'לחצו "הוסף". האפליקציה תופיע עם שאר האפליקציות.',
 }
 
 const dicts: Record<Lang, Dict> = { en, he }
 export type TKey = keyof Dict
 
-type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (k: TKey, vars?: Record<string, string | number>) => string }
+type Ctx = {
+  lang: Lang
+  setLang: (l: Lang) => void
+  t: (k: TKey, vars?: Record<string, string | number>) => string
+  ago: (iso: string) => string
+}
 const I18nContext = createContext<Ctx | null>(null)
 
 function initialLang(): Lang {
@@ -142,7 +173,21 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [lang],
   )
 
-  const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t])
+  const ago = useCallback(
+    (iso: string) => {
+      const secs = (new Date(iso).getTime() - Date.now()) / 1000
+      if (secs > -60) return dicts[lang].justNow
+      const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' })
+      const steps: [Intl.RelativeTimeFormatUnit, number][] = [['minute', 60], ['hour', 3600], ['day', 86400], ['week', 604800]]
+      let unit: Intl.RelativeTimeFormatUnit = 'minute'
+      let size = 60
+      for (const [u, s] of steps) if (Math.abs(secs) >= s) [unit, size] = [u, s]
+      return rtf.format(Math.round(secs / size), unit)
+    },
+    [lang],
+  )
+
+  const value = useMemo(() => ({ lang, setLang, t, ago }), [lang, setLang, t, ago])
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }
 

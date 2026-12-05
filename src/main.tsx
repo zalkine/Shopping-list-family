@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/rubik'
 import './index.css'
+import './lib/install'
 import App from './App.tsx'
 import { I18nProvider } from './lib/i18n'
 

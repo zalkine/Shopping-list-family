@@ -11,6 +11,8 @@ export default defineConfig({
       manifest: {
         name: 'Family Shopping List · רשימת קניות',
         short_name: 'Shopping',
+        id: '/',
+        scope: '/',
         description: 'Shared family shopping list',
         theme_color: '#1f7a4d',
         background_color: '#f4f6f4',

@@ -26,7 +26,7 @@ export function Setup({ email, onCreated, onReload }: Props) {
       <h2>{t('notInFamilyTitle')}</h2>
       <p>{t('notInFamilyText')}</p>
       <p>
-        <strong dir="ltr">{email}</strong>
+        <strong dir="ltr" className="email-chip">{email}</strong>
       </p>
       <button type="button" onClick={onReload}>
         {t('reload')}

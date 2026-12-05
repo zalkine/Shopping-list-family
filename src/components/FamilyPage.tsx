@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorText, supabase, type Invite, type Member } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
+import { Avatar } from './ui'
 
 export function FamilyPage({ familyId, userId }: { familyId: string; userId: string }) {
   const { t } = useI18n()
@@ -79,12 +80,13 @@ export function FamilyPage({ familyId, userId }: { familyId: string; userId: str
           {t('family')}: {familyName}
         </h2>
         <h3>{t('members')}</h3>
-        <ul className="plain">
+        <ul className="people">
           {members.map((m) => (
             <li key={m.user_id}>
-              {m.display_name}
-              {m.role === 'admin' && <span className="muted"> ({t('admin')})</span>}
-              {m.user_id === userId && <span className="muted"> ({t('you')})</span>}
+              <Avatar name={m.display_name} size={32} />
+              <span className="person-name">{m.display_name}</span>
+              {m.role === 'admin' && <span className="tag">{t('admin')}</span>}
+              {m.user_id === userId && <span className="tag muted-tag">{t('you')}</span>}
             </li>
           ))}
         </ul>
@@ -101,10 +103,11 @@ export function FamilyPage({ familyId, userId }: { familyId: string; userId: str
         {invites.length === 0 ? (
           <p className="muted">{t('noInvites')}</p>
         ) : (
-          <ul className="plain">
+          <ul className="people">
             {invites.map((i) => (
               <li key={i.email} className="invite">
-                <span dir="ltr">{i.email}</span>
+                <Avatar name={i.email} size={32} />
+                <span dir="ltr" className="person-name">{i.email}</span>
                 {isAdmin && (
                   <button type="button" aria-label={t('removeInvite', { email: i.email })} onClick={() => removeInvite(i.email)}>
                     {t('remove')}

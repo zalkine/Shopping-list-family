@@ -6,6 +6,8 @@ import { SignIn } from './components/SignIn'
 import { Setup } from './components/Setup'
 import { ShoppingList } from './components/ShoppingList'
 import { FamilyPage } from './components/FamilyPage'
+import { Logo } from './components/ui'
+import { InstallBanner } from './components/InstallBanner'
 
 type View = 'list' | 'family'
 
@@ -54,11 +56,12 @@ export default function App() {
   }
 
   let body
+  const loading = <p className="loading">{t('loading')}</p>
   if (!isConfigured) body = <p role="alert">{t('notConfigured')}</p>
-  else if (session === undefined) body = <p>{t('loading')}</p>
+  else if (session === undefined) body = loading
   else if (!session) body = <SignIn />
   else if (error) body = <p role="alert">{t('error', { msg: error })}</p>
-  else if (familyId === undefined) body = <p>{t('loading')}</p>
+  else if (familyId === undefined) body = loading
   else if (familyId === null)
     body = <Setup email={session.user.email ?? ''} onCreated={setFamilyId} onReload={loadMembership} />
   else if (view === 'family') body = <FamilyPage familyId={familyId} userId={session.user.id} />
@@ -67,7 +70,10 @@ export default function App() {
   return (
     <>
       <header className="topbar">
-        <h1>{t('appTitle')}</h1>
+        <div className="brand">
+          <Logo size={34} />
+          <h1>{t('appTitle')}</h1>
+        </div>
         <nav aria-label="Main">
           {session && familyId && view === 'list' && (
             <button type="button" className="link-button" onClick={() => go('family')}>
@@ -81,13 +87,16 @@ export default function App() {
           )}
           <LangToggle />
           {session && (
-            <button type="button" className="link-button" onClick={() => supabase.auth.signOut()}>
+            <button type="button" className="link-button subtle" onClick={() => supabase.auth.signOut()}>
               {t('signOut')}
             </button>
           )}
         </nav>
       </header>
-      <main>{body}</main>
+      <main>
+        <InstallBanner />
+        {body}
+      </main>
     </>
   )
 }
