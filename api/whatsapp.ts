@@ -1,0 +1,56 @@
+// WhatsApp webhook: https://<app>/api/whatsapp
+// GET  = Meta's one-time verification when you register the webhook.
+// POST = incoming messages. Each one is matched to a family member by the sender's phone number.
+import { handleMessage, textOnlyReply } from './_lib/bot.js'
+import { SupabaseStore, supabaseAdmin } from './_lib/store.js'
+import { extractMessages, sendText, validSignature } from './_lib/whatsapp.js'
+
+export async function GET(request: Request) {
+  const url = new URL(request.url)
+  const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN
+  if (
+    verifyToken &&
+    url.searchParams.get('hub.mode') === 'subscribe' &&
+    url.searchParams.get('hub.verify_token') === verifyToken
+  ) {
+    return new Response(url.searchParams.get('hub.challenge') ?? '', { status: 200 })
+  }
+  return new Response('Forbidden', { status: 403 })
+}
+
+export async function POST(request: Request) {
+  const appSecret = process.env.WHATSAPP_APP_SECRET
+  const raw = await request.text()
+  if (!appSecret || !validSignature(raw, request.headers.get('x-hub-signature-256'), appSecret)) {
+    return new Response('Invalid signature', { status: 401 })
+  }
+
+  let payload: unknown
+  try {
+    payload = JSON.parse(raw)
+  } catch {
+    return new Response('Bad JSON', { status: 400 })
+  }
+
+  const messages = extractMessages(payload)
+  if (messages.length === 0) return new Response('OK') // delivery/read receipts
+
+  const store = new SupabaseStore(supabaseAdmin())
+  const appUrl = process.env.APP_URL ?? new URL(request.url).origin
+
+  for (const msg of messages) {
+    try {
+      if (!(await store.claimMessage(msg.id))) continue // already handled
+      const reply = msg.text
+        ? await handleMessage(store, msg.from, msg.text, appUrl)
+        : (await store.findMember(msg.from))
+          ? textOnlyReply()
+          : null
+      if (reply) await sendText(msg.from, reply, msg.id)
+    } catch (err) {
+      console.error('whatsapp message failed', msg.id, err)
+    }
+  }
+  // Always 200 so WhatsApp doesn't keep retrying a message we already recorded.
+  return new Response('OK')
+}

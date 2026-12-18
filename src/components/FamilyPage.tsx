@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorText, supabase, type Invite, type Member } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import { Avatar } from './ui'
+import { WhatsAppNumbers } from './WhatsAppNumbers'
 
 export function FamilyPage({ familyId, userId }: { familyId: string; userId: string }) {
   const { t } = useI18n()
@@ -135,6 +136,14 @@ export function FamilyPage({ familyId, userId }: { familyId: string; userId: str
           </form>
         )}
       </section>
+
+      <WhatsAppNumbers
+        familyId={familyId}
+        userId={userId}
+        isAdmin={isAdmin}
+        myName={me?.display_name ?? myName}
+        members={members}
+      />
 
       <div className="signout-row">
         <button type="button" onClick={() => supabase.auth.signOut()}>

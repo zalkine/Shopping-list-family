@@ -258,3 +258,16 @@ ul.people li:first-child { border-top: 0; }
 
 .signout-row { display: flex; justify-content: center; margin: 8px 0 4px; }
 .signout-row button { color: var(--muted); }
+
+.phone-number { display: block; font-size: 0.85rem; }
+.wa-link {
+  display: inline-flex; gap: 6px; align-items: center; padding: 8px 14px; border-radius: 12px;
+  background: #25d366; color: #0b2e17; font-weight: 600; text-decoration: none;
+}
+.otp-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 0.85rem; margin: 22px 0 14px; }
+.otp-divider::before, .otp-divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.otp-form { display: flex; flex-direction: column; gap: 8px; max-width: 320px; margin: 0 auto; text-align: start; }
+.otp-form label { margin: 0; }
+.otp-form input.code { letter-spacing: 0.3em; text-align: center; font-size: 1.2rem; }
+.otp-form .link-button { align-self: center; }
+[dir='rtl'] .phone-number { text-align: right; }

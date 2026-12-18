@@ -2,7 +2,8 @@
 
 A shared family shopping list that works as a web app and can be installed on a phone's home screen (PWA). It supports Hebrew and English.
 
-- Sign in with Google (login only: name and email, no Gmail or Drive access).
+- Sign in with Google (login only: name and email, no Gmail or Drive access) or with a code sent by email.
+- Optional WhatsApp bot: family members add items by sending a message, identified by their phone number.
 - One shared list per family. Anyone can add items, and ticking an item's checkbox marks it as bought for everyone.
 - Changes from other family members show up live.
 - Bought items stay under "Bought recently" for 12 hours, so a mistaken tick can be undone.
@@ -58,6 +59,54 @@ Stack: React + Vite (frontend), Supabase (database, Google login, live updates),
    - **Android (Chrome):** open the menu, then "Add to Home screen" or "Install app".
 
 ---
+
+## WhatsApp bot (optional)
+
+Family members send a WhatsApp message to the family bot number, for example `תוסיף 2 קוטג'`, `חלב, ביצים`, `רשימה`, `קניתי חלב` or `תמחק במבה` (English works too: `add milk`, `list`, `bought milk`). The bot matches the **sender's phone number** to a family member, updates the list (everyone sees it live in the app), and replies. People who only use WhatsApp don't need an app account.
+
+The bot runs on Vercel at `/api/whatsapp` (code in [`api/`](api)) and uses Meta's **WhatsApp Cloud API**. Its own replies inside a conversation that a user started are free.
+
+### 1. Database
+In Supabase **SQL Editor**, run [`supabase/migrations/0002_whatsapp.sql`](supabase/migrations/0002_whatsapp.sql).
+
+### 2. Meta / WhatsApp
+1. Go to https://developers.facebook.com → **My Apps → Create app** → use case **Other** → type **Business**. Add the **WhatsApp** product.
+2. In **WhatsApp → API Setup** you get a free **test number** and its **Phone number ID**. The test number can talk to up to 5 numbers you add under **To** (enough for the family). To use your own number later, add it on the same page. It must be a number that isn't already on WhatsApp.
+3. **Permanent token:** in https://business.facebook.com → **Settings → Users → System users**, add a system user (Admin). Under **Assign assets**, give it the app with full control. Then **Generate token** for the app, with the permissions `whatsapp_business_messaging` and `whatsapp_business_management`, expiry **Never**. (The token shown on API Setup expires after 24 hours.)
+4. **App secret:** **App settings → Basic → App secret**.
+
+### 3. Vercel environment variables
+In the Vercel project: **Settings → Environment Variables**, then redeploy:
+
+| Name | Value |
+|---|---|
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → **secret** key (`sb_secret_…`) or legacy `service_role`. Server only, never in the app. |
+| `WHATSAPP_TOKEN` | the permanent token from step 2.3 |
+| `WHATSAPP_PHONE_NUMBER_ID` | from API Setup |
+| `WHATSAPP_APP_SECRET` | from step 2.4 |
+| `WHATSAPP_VERIFY_TOKEN` | any long random text you make up (used once in the next step) |
+| `VITE_WHATSAPP_BOT_NUMBER` | optional: the bot's phone number, shows a "Message the bot" button in the app |
+
+### 4. Connect the webhook
+In Meta: **WhatsApp → Configuration → Webhook → Edit**:
+- Callback URL: `https://shopping-list-family-ten.vercel.app/api/whatsapp`
+- Verify token: the same `WHATSAPP_VERIFY_TOKEN`
+- Click **Verify and save**, then under **Webhook fields** subscribe to **messages**.
+
+### 5. Add the family's numbers
+In the app: **Family → WhatsApp numbers**. The admin can add anyone's number and name; other members can add their own. Then each person sends "היי" to the bot.
+
+## Signing in with an email code
+
+Besides Google, people can sign in with a one-time code sent to their email (it must also be on the invite list to join the family). For the email to contain the code:
+
+Supabase → **Authentication → Emails → Templates**. In both **Magic Link** and **Confirm signup**, add this line to the message body and save:
+
+```
+Your code: {{ .Token }}
+```
+
+Supabase's built-in email sender is limited to a few emails per hour, which is fine for a family.
 
 ## For a browser-based assistant
 
