@@ -7,14 +7,16 @@ import { extractMessages, sendText, validSignature } from './_lib/whatsapp.js'
 
 export async function GET(request: Request) {
   const url = new URL(request.url)
-  const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN
-  if (
-    verifyToken &&
-    url.searchParams.get('hub.mode') === 'subscribe' &&
-    url.searchParams.get('hub.verify_token') === verifyToken
-  ) {
+  const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN?.trim()
+  if (!verifyToken) {
+    console.error('WHATSAPP_VERIFY_TOKEN is not set')
+    return new Response('Verify token not configured', { status: 500 })
+  }
+  const given = url.searchParams.get('hub.verify_token')?.trim()
+  if (url.searchParams.get('hub.mode') === 'subscribe' && given === verifyToken) {
     return new Response(url.searchParams.get('hub.challenge') ?? '', { status: 200 })
   }
+  console.warn('webhook verification failed: token mismatch')
   return new Response('Forbidden', { status: 403 })
 }
 
