@@ -38,6 +38,7 @@ export async function POST(request: Request) {
 
   const messages = extractMessages(payload)
   console.log(`webhook POST: ${messages.length} message(s)`)
+  logStatuses(payload)
   if (messages.length === 0) return new Response('OK') // delivery/read receipts
 
   const store = new SupabaseStore(supabaseAdmin())
@@ -59,4 +60,16 @@ export async function POST(request: Request) {
   }
   // Always 200 so WhatsApp doesn't keep retrying a message we already recorded.
   return new Response('OK')
+}
+
+/** Logs delivery statuses from Meta (sent / delivered / read / failed + error reason). */
+function logStatuses(payload: unknown) {
+  const entries = (payload as { entry?: { changes?: { value?: { statuses?: unknown[] } }[] }[] })?.entry ?? []
+  for (const e of entries)
+    for (const c of e.changes ?? [])
+      for (const st of (c.value?.statuses ?? []) as { status?: string; errors?: unknown }[]) {
+        const line = `status: ${st.status}${st.errors ? ' ' + JSON.stringify(st.errors) : ''}`
+        if (st.status === 'failed') console.error(line)
+        else console.log(line)
+      }
 }
