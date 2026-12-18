@@ -23,7 +23,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const appSecret = process.env.WHATSAPP_APP_SECRET
   const raw = await request.text()
+  if (!appSecret) console.error('WHATSAPP_APP_SECRET is not set')
   if (!appSecret || !validSignature(raw, request.headers.get('x-hub-signature-256'), appSecret)) {
+    console.warn('webhook POST rejected: bad signature (check WHATSAPP_APP_SECRET)')
     return new Response('Invalid signature', { status: 401 })
   }
 
@@ -35,6 +37,7 @@ export async function POST(request: Request) {
   }
 
   const messages = extractMessages(payload)
+  console.log(`webhook POST: ${messages.length} message(s)`)
   if (messages.length === 0) return new Response('OK') // delivery/read receipts
 
   const store = new SupabaseStore(supabaseAdmin())
@@ -49,6 +52,7 @@ export async function POST(request: Request) {
           ? textOnlyReply()
           : null
       if (reply) await sendText(msg.from, reply, msg.id)
+      console.log('replied to', msg.from.slice(0, 5) + '…', reply ? 'ok' : '(no reply)')
     } catch (err) {
       console.error('whatsapp message failed', msg.id, err)
     }
