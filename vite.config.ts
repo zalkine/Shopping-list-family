@@ -28,7 +28,7 @@ export default defineConfig({
       },
       workbox: {
         // Only cache the app shell; list data always comes live from the server.
-        navigateFallbackDenylist: [/^\/auth/],
+        navigateFallbackDenylist: [/^\/auth/, /^\/api\//, /\.html$/],
       },
     }),
   ],
