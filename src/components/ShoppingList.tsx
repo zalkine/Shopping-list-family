@@ -1,10 +1,24 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorText, supabase, type Item } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { useI18n, type TKey } from '../lib/i18n'
+import {
+  CATEGORIES,
+  categoryById,
+  categoryFor,
+  guessCategory,
+  isCategoryId,
+  nameKey,
+  type CategoryId,
+  type Store,
+} from '../lib/categories'
 import { Avatar, EmptyCart, PlusIcon } from './ui'
 
 // Bought items stay visible (to undo mistakes) for this long.
 const BOUGHT_VISIBLE_HOURS = 12
+
+type StoreFilter = 'all' | Store
+const FILTER_KEY = 'store-filter'
+const catKey = (id: CategoryId) => `cat_${id}` as TKey
 
 export function ShoppingList({ familyId }: { familyId: string }) {
   const { t } = useI18n()
@@ -15,7 +29,28 @@ export function ShoppingList({ familyId }: { familyId: string }) {
   const [quantity, setQuantity] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [overrides, setOverrides] = useState<Map<string, string>>(new Map())
+  const [overridesOk, setOverridesOk] = useState(true)
+  const [newCategory, setNewCategory] = useState<'auto' | CategoryId>('auto')
+  const [filter, setFilter] = useState<StoreFilter>(() => {
+    const saved = localStorage.getItem(FILTER_KEY)
+    return saved === 'super' || saved === 'pharm' ? saved : 'all'
+  })
   const nameInput = useRef<HTMLInputElement>(null)
+
+  const loadOverrides = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('category_overrides')
+      .select('name_key, category')
+      .eq('family_id', familyId)
+    if (error) {
+      // Table not created yet (migration 0003 not run): automatic categories still work.
+      setOverridesOk(false)
+      return
+    }
+    setOverridesOk(true)
+    setOverrides(new Map((data as { name_key: string; category: string }[]).map((r) => [r.name_key, r.category])))
+  }, [familyId])
 
   const loadItems = useCallback(async () => {
     const since = new Date(Date.now() - BOUGHT_VISIBLE_HOURS * 3600_000).toISOString()
@@ -48,6 +83,7 @@ export function ShoppingList({ familyId }: { familyId: string }) {
       })
     loadItems()
     loadSuggestions()
+    loadOverrides()
 
     // Live updates from other family members.
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -58,6 +94,11 @@ export function ShoppingList({ familyId }: { familyId: string }) {
     const channel = supabase
       .channel(`items-${familyId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'items', filter: `family_id=eq.${familyId}` }, refresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'category_overrides', filter: `family_id=eq.${familyId}` },
+        () => loadOverrides(),
+      )
       .subscribe()
     const onVisible = () => document.visibilityState === 'visible' && loadItems()
     document.addEventListener('visibilitychange', onVisible)
@@ -68,7 +109,40 @@ export function ShoppingList({ familyId }: { familyId: string }) {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', loadItems)
     }
-  }, [familyId, loadItems, loadSuggestions])
+  }, [familyId, loadItems, loadSuggestions, loadOverrides])
+
+  useEffect(() => localStorage.setItem(FILTER_KEY, filter), [filter])
+
+  /** Saves the family's category choice for this item name (or clears it if it matches the guess). */
+  async function saveCategory(itemName: string, category: CategoryId): Promise<boolean> {
+    const key = nameKey(itemName)
+    if (!key) return true
+    const isGuess = category === guessCategory(itemName)
+    setOverrides((m) => {
+      const next = new Map(m)
+      if (isGuess) next.delete(key)
+      else next.set(key, category)
+      return next
+    })
+    const { error } = isGuess
+      ? await supabase.from('category_overrides').delete().eq('family_id', familyId).eq('name_key', key)
+      : await supabase
+          .from('category_overrides')
+          .upsert({ family_id: familyId, name_key: key, category, updated_at: new Date().toISOString() })
+    if (error) {
+      setError(overridesOk ? errorText(error) : t('categoriesUnavailable'))
+      loadOverrides()
+      return false
+    }
+    return true
+  }
+
+  async function changeCategory(item: Item, category: CategoryId) {
+    setError(null)
+    if (await saveCategory(item.name, category)) {
+      setStatus(t('movedTo', { name: item.name, cat: t(catKey(category)) }))
+    }
+  }
 
   async function addItem(e: FormEvent) {
     e.preventDefault()
@@ -89,9 +163,12 @@ export function ShoppingList({ familyId }: { familyId: string }) {
       setError(errorText(error))
       return
     }
-    setStatus(t('added', { name: n }))
+    if (newCategory !== 'auto' && newCategory !== categoryFor(n, overrides)) await saveCategory(n, newCategory)
+    const cat = newCategory === 'auto' ? categoryFor(n, overrides) : newCategory
+    setStatus(`${t('added', { name: n })} · ${categoryById(cat)!.emoji} ${t(catKey(cat))}`)
     setName('')
     setQuantity('')
+    setNewCategory('auto')
     nameInput.current?.focus()
     loadItems()
     if (!suggestions.some((s) => s.toLowerCase() === n.toLowerCase())) setSuggestions((s) => [...s, n])
@@ -119,6 +196,16 @@ export function ShoppingList({ familyId }: { familyId: string }) {
   }
 
   const toBuy = items?.filter((i) => !i.bought_at) ?? []
+  const catOf = (i: Item) => categoryFor(i.name, overrides)
+  const byCat = new Map<CategoryId, Item[]>()
+  for (const item of toBuy) {
+    const c = catOf(item)
+    byCat.set(c, [...(byCat.get(c) ?? []), item])
+  }
+  const groups = CATEGORIES.filter((c) => byCat.has(c.id)).map((c) => ({ category: c, items: byCat.get(c.id)! }))
+  const storeCount = (store: Store) => groups.filter((g) => g.category.store === store).reduce((n, g) => n + g.items.length, 0)
+  const shown = groups.filter((g) => filter === 'all' || g.category.store === filter)
+  const guess = name.trim() ? categoryFor(name, overrides) : null
   const bought = (items?.filter((i) => i.bought_at) ?? []).sort((a, b) => (b.bought_at! > a.bought_at! ? 1 : -1))
 
   return (
@@ -158,6 +245,25 @@ export function ShoppingList({ familyId }: { familyId: string }) {
           onChange={(e) => setQuantity(e.target.value)}
           maxLength={50}
         />
+        <label htmlFor="item-category" className="sr-only">
+          {t('categoryLabel')}
+        </label>
+        <select
+          id="item-category"
+          name="category"
+          className="cat-select"
+          value={newCategory}
+          onChange={(e) => setNewCategory(isCategoryId(e.target.value) ? e.target.value : 'auto')}
+        >
+          <option value="auto">
+            {guess ? t('categoryAuto', { cat: `${categoryById(guess)!.emoji} ${t(catKey(guess))}` }) : `✨ ${t('categoryAutoEmpty')}`}
+          </option>
+          {CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.emoji} {t(catKey(c.id))}
+            </option>
+          ))}
+        </select>
         <button type="submit" className="primary add-button" disabled={!listId}>
           <PlusIcon />
           <span>{t('add')}</span>
@@ -184,11 +290,43 @@ export function ShoppingList({ familyId }: { familyId: string }) {
                 <p className="muted">{t('emptyText')}</p>
               </div>
             ) : (
-              <ul className="items" aria-labelledby="to-buy-heading">
-                {toBuy.map((item) => (
-                  <ItemRow key={item.id} item={item} onToggle={toggleBought} onDelete={deleteItem} />
+              <>
+                <div className="store-filter" role="group" aria-label={t('storeFilter')}>
+                  {(['all', 'super', 'pharm'] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      className={filter === f ? 'chip active' : 'chip'}
+                      aria-pressed={filter === f}
+                      onClick={() => setFilter(f)}
+                    >
+                      {f === 'all' ? t('storeAll') : f === 'super' ? `🛒 ${t('storeSuper')}` : `💊 ${t('storePharm')}`}
+                      <span className="chip-count">{f === 'all' ? toBuy.length : storeCount(f)}</span>
+                    </button>
+                  ))}
+                </div>
+                {shown.map(({ category, items: groupItems }) => (
+                  <div key={category.id} className={`cat-group cat-${category.store}`}>
+                    <h3 className="cat-title" id={`cat-${category.id}`}>
+                      <span aria-hidden="true">{category.emoji}</span> {t(catKey(category.id))}
+                      <span className="cat-count">{groupItems.length}</span>
+                    </h3>
+                    <ul className="items" aria-labelledby={`cat-${category.id}`}>
+                      {groupItems.map((item) => (
+                        <ItemRow
+                          key={item.id}
+                          item={item}
+                          category={catOf(item)}
+                          onCategory={changeCategory}
+                          onToggle={toggleBought}
+                          onDelete={deleteItem}
+                        />
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ul>
+                {shown.length === 0 && <p className="muted empty-filter">{t('emptyTitle')}</p>}
+              </>
             )}
           </section>
 
@@ -214,11 +352,13 @@ export function ShoppingList({ familyId }: { familyId: string }) {
 
 type RowProps = {
   item: Item
+  category?: CategoryId
+  onCategory?: (item: Item, category: CategoryId) => void
   onToggle: (item: Item, bought: boolean) => void
   onDelete: (item: Item) => void
 }
 
-function ItemRow({ item, onToggle, onDelete }: RowProps) {
+function ItemRow({ item, category, onCategory, onToggle, onDelete }: RowProps) {
   const { t, ago } = useI18n()
   const id = `item-${item.id}`
   const isBought = Boolean(item.bought_at)
@@ -245,6 +385,22 @@ function ItemRow({ item, onToggle, onDelete }: RowProps) {
           <span>{meta}</span>
         </span>
       </label>
+      {category && onCategory && (
+        <span className="cat-chip" title={t(catKey(category))}>
+          <span aria-hidden="true">{categoryById(category)!.emoji}</span>
+          <select
+            aria-label={t('categoryFor', { name: item.name })}
+            value={category}
+            onChange={(e) => isCategoryId(e.target.value) && onCategory(item, e.target.value)}
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.emoji} {t(catKey(c.id))}
+              </option>
+            ))}
+          </select>
+        </span>
+      )}
       <button
         type="button"
         className="delete"

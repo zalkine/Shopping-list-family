@@ -60,6 +60,19 @@ Stack: React + Vite (frontend), Supabase (database, Google login, live updates),
 
 ---
 
+## Categories (supermarket sections + pharmacy)
+Items are sorted automatically by name into supermarket sections (fruit & veg, bread, dairy, meat,
+pantry, snacks, drinks, frozen, paper & cleaning, general) and **Pharmacy**. Anything unclear goes to
+**General**. The chips at the top show everything, only the supermarket, or only the pharmacy.
+
+- When adding, the category menu under the name shows the automatic guess; pick another one if you like.
+- To move an item later, tap the emoji button on its row and choose a category.
+- A choice is remembered for the whole family: the same item name goes there next time.
+
+To save those choices, run [`supabase/migrations/0003_categories.sql`](supabase/migrations/0003_categories.sql)
+once in Supabase **SQL Editor**. Without it, automatic sorting still works but choices aren't saved.
+The keyword lists live in [`src/lib/categories.ts`](src/lib/categories.ts).
+
 ## WhatsApp bot (optional)
 
 Family members send a WhatsApp message to the family bot number, for example `תוסיף 2 קוטג'`, `חלב, ביצים`, `רשימה`, `קניתי חלב` or `תמחק במבה` (English works too: `add milk`, `list`, `bought milk`). The bot matches the **sender's phone number** to a family member, updates the list (everyone sees it live in the app), and replies. People who only use WhatsApp don't need an app account.
