@@ -305,6 +305,7 @@ export function ShoppingList({ familyId }: { familyId: string }) {
                     </button>
                   ))}
                 </div>
+                <p className="muted cat-hint">{t('categoryHint')}</p>
                 {shown.map(({ category, items: groupItems }) => (
                   <div key={category.id} className={`cat-group cat-${category.store}`}>
                     <h3 className="cat-title" id={`cat-${category.id}`}>
@@ -386,8 +387,9 @@ function ItemRow({ item, category, onCategory, onToggle, onDelete }: RowProps) {
         </span>
       </label>
       {category && onCategory && (
-        <span className="cat-chip" title={t(catKey(category))}>
+        <span className="cat-chip" title={t('changeCategory')}>
           <span aria-hidden="true">{categoryById(category)!.emoji}</span>
+          <span className="cat-chip-caret" aria-hidden="true">▾</span>
           <select
             aria-label={t('categoryFor', { name: item.name })}
             value={category}
