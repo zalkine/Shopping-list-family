@@ -15,6 +15,9 @@ test('guesses supermarket sections and pharmacy', () => {
     ['נייר טואלט', 'household'], ['סבון כלים', 'household'], ['מרכך כביסה', 'household'], ['שקיות זבל', 'household'],
     ['שמפו', 'pharm'], ['סבון', 'pharm'], ['סבון ידיים', 'pharm'], ['קרם ידיים', 'pharm'], ['מרכך', 'pharm'],
     ['חומר לעדשות', 'pharm'], ['אקמול', 'pharm'], ['תרופות', 'pharm'], ['משחת שיניים', 'pharm'],
+    ['ספריי נגד נזלת', 'pharm'], ['נוזל לעדשות', 'pharm'], ['טיפות לעיניים', 'pharm'], ['ושמפו', 'pharm'],
+    ['לחמניות', 'bakery'], ['מלח', 'dry'], ['בשר', 'meat'], ['שמנת', 'dairy'], ['מים', 'drinks'], ['שום', 'produce'],
+    ['כבד עוף', 'meat'], ['ביצים', 'dairy'], ['מרק', 'dry'], ['חלה', 'bakery'],
     ['milk', 'dairy'], ['Tomatoes', 'produce'], ['shampoo', 'pharm'], ['dish soap', 'household'], ['soap', 'pharm'],
     ['מתנה לסבתא', 'other'], ['', 'other'], ['xyz', 'other'],
   ]

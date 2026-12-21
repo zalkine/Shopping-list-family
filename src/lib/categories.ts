@@ -118,7 +118,10 @@ const KEYWORDS: Record<Exclude<CategoryId, 'other'>, string[]> = {
     'תחליב גוף', 'דאודורנט', 'דיאודורנט', 'רול און', 'בושם', 'משחת שיניים', 'מברשת שיניים', 'מברשות שיניים',
     'מי פה', 'חוט דנטלי', 'סכיני גילוח', 'סכין גילוח', 'קצף גילוח', 'ג׳ילט', 'תחבושות', 'טמפונים', 'פדים',
     'מגן תחתון', 'מגני תחתון', 'צמר גפן', 'מקלוני אוזניים', 'פלסטרים', 'פלסטר', 'תחבושת', 'חומר לעדשות',
-    'תמיסה לעדשות', 'עדשות', 'עדשות מגע', 'טיפות עיניים', 'טיפות אף', 'תרופה', 'תרופות', 'כדורים', 'אקמול',
+    'תמיסה לעדשות', 'נוזל לעדשות', 'עדשות', 'עדשה', 'עדשות מגע', 'נזלת', 'ספריי לאף', 'תרסיס לאף',
+    'ספריי נגד נזלת', 'ספריי לגרון', 'אינהלציה', 'שיעול', 'כאב גרון', 'חום', 'טיפות', 'אנטיביוטיקה', 'משכך כאבים',
+    'משככי כאבים', 'קרם לפצעים', 'יוד', 'פולידין', 'אלכוג׳ל', 'אלכוגל', 'ג׳ל אלכוהול', 'קוטל כינים', 'מסרק כינים',
+    'מגבוני פנים', 'מסיר איפור', 'שמן לתינוק', 'אבקת תינוקות', 'נייר לח', 'טיפות עיניים', 'טיפות אף', 'תרופה', 'תרופות', 'כדורים', 'אקמול',
     'אדויל', 'נורופן', 'אופטלגין', 'דקסמול', 'ויטמינים', 'ויטמין', 'סירופ', 'סירופ לשיעול', 'אנטיהיסטמין',
     'מדחום', 'קונדומים', 'ג׳ל לשיער', 'ספריי לשיער', 'צבע לשיער', 'לק', 'מסיר לק', 'איפור', 'מסקרה', 'שפתון',
     'ניבאה', 'דאב', 'קולגייט', 'הד אנד שולדרס', 'פנטן', 'לוריאל', 'וזלין', 'משחה', 'משחת החתלה',
@@ -144,8 +147,18 @@ export function nameKey(name: string): string {
 
 const tokens = (s: string) => (s ? s.split(' ') : [])
 
-/** A word in the item matches a keyword word, allowing simple plurals (ים/ות, s/es, ה→ות). */
+// One-letter Hebrew prefixes: "לעדשות" = ל + "עדשות", "ושמפו" = ו + "שמפו".
+const PREFIXES = 'לבהומכש'
+
+/** A word in the item matches a keyword word, allowing simple plurals and a Hebrew prefix letter. */
 function wordMatches(word: string, kw: string): boolean {
+  if (wordMatchesExact(word, kw)) return true
+  // Only strip a prefix if at least 3 letters remain, so short words aren't misread.
+  return word.length >= 4 && PREFIXES.includes(word[0]) && wordMatchesExact(word.slice(1), kw)
+}
+
+/** Exact word, or simple plurals (ים/ות, s/es, ה→ות). */
+function wordMatchesExact(word: string, kw: string): boolean {
   if (word === kw) return true
   if (word === kw + 'ים' || word === kw + 'ות' || word === kw + 's' || word === kw + 'es') return true
   if (kw.endsWith('ה') && word === kw.slice(0, -1) + 'ות') return true
