@@ -151,3 +151,15 @@ cp .env.example .env.local   # fill in the two values
 npm install
 npm run dev
 ```
+
+## Schedule (לוז זלקין) and recipes
+
+Two more shared sections, in the bottom tabs: 🗓️ **לוז** (family schedule) and 🍲 **מתכונים** (recipes).
+Both work offline, like the shopping list, and sync to the whole family.
+
+- **Schedule:** events with a date, a time or "all day", several days, who it's for, where, notes,
+  and repeating every week / month / year (birthdays show the age). Filter by family member.
+- **Recipes:** ingredients (one per line), preparation, time, servings, tags, link, and search.
+  Pick ingredients and add them to the shopping list in one tap ("2 כוסות קמח" becomes קמח, 2 כוסות).
+
+Needs a database update once: run `supabase/migrations/0004_calendar_recipes.sql` in the Supabase SQL Editor.

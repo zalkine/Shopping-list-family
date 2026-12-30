@@ -1,7 +1,9 @@
 // The Supabase side of offline sync. Every request has a timeout so a weak signal
 // in the supermarket never freezes the app; on failure the change just waits.
 import { supabase } from './supabase'
-import { isTransient, type Remote } from './offline'
+import { applyOps, enqueue, flush, isTransient, loadCache, loadOutbox, newId, saveOutbox, type Remote } from './offline'
+import { nameKey } from './categories'
+import { ingredientToItem } from './ingredients'
 import type { Item } from './types'
 
 const TIMEOUT_MS = 10_000
@@ -67,4 +69,44 @@ export async function fetchAll(familyId: string, knownListId: string | null): Pr
     overridesOk: !overrides.error || isTransient(overrides),
     suggestions: suggestions.error ? null : (suggestions.data as { name: string }[]).map((r) => r.name),
   }
+}
+
+// ---------------------------------------------------------------------------
+// Adding items from elsewhere in the app (e.g. a recipe's ingredients)
+// ---------------------------------------------------------------------------
+
+/**
+ * Puts ingredient lines on the shopping list through the same offline outbox the list uses:
+ * works without a connection, skips what's already on the list, and syncs right away if it can.
+ */
+export function addToShoppingList(familyId: string, lines: string[]): { added: string[]; skipped: string[] } {
+  const cache = loadCache(familyId)
+  let outbox = loadOutbox(familyId)
+  const current = applyOps(familyId, cache.listId, cache.items, cache.overrides, outbox).items
+  const onList = new Set(current.filter((i) => !i.bought_at).map((i) => nameKey(i.name)))
+  const added: string[] = []
+  const skipped: string[] = []
+  for (const line of lines) {
+    const { name, quantity } = ingredientToItem(line)
+    if (!name) continue
+    const key = nameKey(name)
+    if (onList.has(key)) {
+      skipped.push(name)
+      continue
+    }
+    onList.add(key)
+    outbox = enqueue(outbox, { kind: 'add', opId: newId(), id: newId(), name, quantity, at: new Date().toISOString(), by: null })
+    added.push(name)
+  }
+  saveOutbox(familyId, outbox)
+  if (added.length) void sendNow(familyId)
+  return { added, skipped }
+}
+
+/** Sends the shopping outbox in the background (when the list screen isn't open to do it). */
+async function sendNow(familyId: string) {
+  const sent = loadOutbox(familyId)
+  const r = await flush(supabaseRemote(familyId), sent, loadCache(familyId).listId)
+  const sentIds = new Set(sent.map((o) => o.opId))
+  saveOutbox(familyId, [...r.remaining, ...loadOutbox(familyId).filter((o) => !sentIds.has(o.opId))])
 }

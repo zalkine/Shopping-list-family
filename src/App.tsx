@@ -6,10 +6,23 @@ import { SignIn } from './components/SignIn'
 import { Setup } from './components/Setup'
 import { ShoppingList } from './components/ShoppingList'
 import { FamilyPage } from './components/FamilyPage'
+import { CalendarPage } from './components/CalendarPage'
+import { RecipesPage } from './components/RecipesPage'
 import { Logo } from './components/ui'
 import { InstallBanner } from './components/InstallBanner'
 
-type View = 'list' | 'family'
+type View = 'list' | 'calendar' | 'recipes' | 'family'
+const VIEWS: View[] = ['list', 'calendar', 'recipes', 'family']
+const viewFromHash = (): View => {
+  const h = location.hash.slice(1) as View
+  return VIEWS.includes(h) ? h : 'list'
+}
+const TABS: { view: View; icon: string; label: 'tabList' | 'tabCalendar' | 'tabRecipes' | 'tabFamily' }[] = [
+  { view: 'list', icon: '🛒', label: 'tabList' },
+  { view: 'calendar', icon: '🗓️', label: 'tabCalendar' },
+  { view: 'recipes', icon: '🍲', label: 'tabRecipes' },
+  { view: 'family', icon: '👪', label: 'tabFamily' },
+]
 
 // Who's signed in and which family, remembered so the list opens instantly (and offline)
 // without waiting for the server. Cleared on sign-out.
@@ -32,7 +45,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [familyId, setFamilyId] = useState<string | null | undefined>(() => readMember()?.familyId)
   const [error, setError] = useState<string | null>(null)
-  const [view, setView] = useState<View>(() => (location.hash === '#family' ? 'family' : 'list'))
+  const [view, setView] = useState<View>(viewFromHash)
 
   useEffect(() => {
     if (!isConfigured) return
@@ -90,33 +103,40 @@ export default function App() {
   }, [userId, loadMembership])
 
   useEffect(() => {
-    const onHash = () => setView(location.hash === '#family' ? 'family' : 'list')
+    const onHash = () => setView(viewFromHash())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
   const go = (v: View) => {
-    location.hash = v === 'family' ? 'family' : ''
+    location.hash = v === 'list' ? '' : v
     setView(v)
+    window.scrollTo(0, 0)
   }
 
   // Saved family on this device: show it right away while the login is checked in the background.
   const known = session !== null && cached && familyId === cached.familyId && (!userId || userId === cached.userId)
   const signedInUser = userId ?? cached?.userId ?? ''
 
+  function page(fid: string) {
+    if (view === 'family') return <FamilyPage familyId={fid} userId={signedInUser} />
+    if (view === 'calendar') return <CalendarPage familyId={fid} />
+    if (view === 'recipes') return <RecipesPage familyId={fid} onOpenList={() => go('list')} />
+    return <ShoppingList familyId={fid} />
+  }
+  const showTabs = Boolean(isConfigured && (known || (session && familyId)))
+
   let body
   const loading = <p className="loading">{t('loading')}</p>
   if (!isConfigured) body = <p role="alert">{t('notConfigured')}</p>
-  else if (known && view === 'family') body = <FamilyPage familyId={familyId!} userId={signedInUser} />
-  else if (known) body = <ShoppingList familyId={familyId!} />
+  else if (known) body = page(familyId!)
   else if (session === undefined) body = loading
   else if (!session) body = <SignIn />
   else if (error) body = <p role="alert">{t('error', { msg: error })}</p>
   else if (familyId === undefined) body = loading
   else if (familyId === null)
     body = <Setup email={session.user.email ?? ''} onCreated={setFamilyId} onReload={loadMembership} />
-  else if (view === 'family') body = <FamilyPage familyId={familyId} userId={session.user.id} />
-  else body = <ShoppingList familyId={familyId} />
+  else body = page(familyId)
 
   return (
     <>
@@ -129,16 +149,6 @@ export default function App() {
           </h1>
         </div>
         <nav aria-label="Main">
-          {(session || known) && familyId && view === 'list' && (
-            <button type="button" className="link-button" onClick={() => go('family')}>
-              {t('family')}
-            </button>
-          )}
-          {(session || known) && familyId && view === 'family' && (
-            <button type="button" className="link-button" onClick={() => go('list')}>
-              {t('backToList')}
-            </button>
-          )}
           <LangToggle />
           {session && !familyId && (
             <button type="button" className="link-button subtle" onClick={() => supabase.auth.signOut()}>
@@ -147,10 +157,28 @@ export default function App() {
           )}
         </nav>
       </header>
-      <main>
+      <main className={showTabs ? 'with-tabs' : undefined}>
         <InstallBanner />
         {body}
       </main>
+      {showTabs && (
+        <nav className="tabbar" aria-label={t('mainNav')}>
+          {TABS.map((tab) => (
+            <button
+              key={tab.view}
+              type="button"
+              className={view === tab.view ? 'tab active' : 'tab'}
+              aria-current={view === tab.view ? 'page' : undefined}
+              onClick={() => go(tab.view)}
+            >
+              <span className="tab-icon" aria-hidden="true">
+                {tab.icon}
+              </span>
+              <span className="tab-label">{t(tab.label)}</span>
+            </button>
+          ))}
+        </nav>
+      )}
     </>
   )
 }
