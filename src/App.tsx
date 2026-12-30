@@ -8,19 +8,29 @@ import { ShoppingList } from './components/ShoppingList'
 import { FamilyPage } from './components/FamilyPage'
 import { CalendarPage } from './components/CalendarPage'
 import { RecipesPage } from './components/RecipesPage'
+import { PackagesPage } from './components/PackagesPage'
 import { Logo } from './components/ui'
 import { InstallBanner } from './components/InstallBanner'
 
-type View = 'list' | 'calendar' | 'recipes' | 'family'
-const VIEWS: View[] = ['list', 'calendar', 'recipes', 'family']
+type View = 'list' | 'calendar' | 'recipes' | 'packages' | 'family'
+const VIEWS: View[] = ['list', 'calendar', 'recipes', 'packages', 'family']
+// "#recipes" opens a section; "#recipes/new" (also calendar, packages) opens it with an empty form,
+// so a helper bot can go straight to the form from one link.
 const viewFromHash = (): View => {
-  const h = location.hash.slice(1) as View
+  const h = location.hash.slice(1).split('/')[0] as View
   return VIEWS.includes(h) ? h : 'list'
 }
-const TABS: { view: View; icon: string; label: 'tabList' | 'tabCalendar' | 'tabRecipes' | 'tabFamily' }[] = [
+const newFromHash = () => {
+  if (!/\/new$/.test(location.hash)) return false
+  // Drop "/new" from the address (no hashchange), so opening the same link again opens a fresh form.
+  history.replaceState(null, '', location.pathname + location.search + '#' + viewFromHash())
+  return true
+}
+const TABS: { view: View; icon: string; label: 'tabList' | 'tabCalendar' | 'tabRecipes' | 'tabPackages' | 'tabFamily' }[] = [
   { view: 'list', icon: '🛒', label: 'tabList' },
   { view: 'calendar', icon: '🗓️', label: 'tabCalendar' },
   { view: 'recipes', icon: '🍲', label: 'tabRecipes' },
+  { view: 'packages', icon: '📦', label: 'tabPackages' },
   { view: 'family', icon: '👪', label: 'tabFamily' },
 ]
 
@@ -46,6 +56,8 @@ export default function App() {
   const [familyId, setFamilyId] = useState<string | null | undefined>(() => readMember()?.familyId)
   const [error, setError] = useState<string | null>(null)
   const [view, setView] = useState<View>(viewFromHash)
+  const [startNew, setStartNew] = useState(newFromHash)
+  const [pageKey, setPageKey] = useState(0)
 
   useEffect(() => {
     if (!isConfigured) return
@@ -103,7 +115,13 @@ export default function App() {
   }, [userId, loadMembership])
 
   useEffect(() => {
-    const onHash = () => setView(viewFromHash())
+    const onHash = () => {
+      setView(viewFromHash())
+      if (newFromHash()) {
+        setStartNew(true)
+        setPageKey((k) => k + 1)
+      }
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -111,6 +129,7 @@ export default function App() {
   const go = (v: View) => {
     location.hash = v === 'list' ? '' : v
     setView(v)
+    setStartNew(false)
     window.scrollTo(0, 0)
   }
 
@@ -120,8 +139,9 @@ export default function App() {
 
   function page(fid: string) {
     if (view === 'family') return <FamilyPage familyId={fid} userId={signedInUser} />
-    if (view === 'calendar') return <CalendarPage familyId={fid} />
-    if (view === 'recipes') return <RecipesPage familyId={fid} onOpenList={() => go('list')} />
+    if (view === 'calendar') return <CalendarPage key={pageKey} familyId={fid} startNew={startNew} />
+    if (view === 'recipes') return <RecipesPage key={pageKey} familyId={fid} startNew={startNew} onOpenList={() => go('list')} />
+    if (view === 'packages') return <PackagesPage key={pageKey} familyId={fid} startNew={startNew} />
     return <ShoppingList familyId={fid} />
   }
   const showTabs = Boolean(isConfigured && (known || (session && familyId)))

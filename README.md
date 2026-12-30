@@ -163,3 +163,22 @@ Both work offline, like the shopping list, and sync to the whole family.
   Pick ingredients and add them to the shopping list in one tap ("2 כוסות קמח" becomes קמח, 2 כוסות).
 
 Needs a database update once: run `supabase/migrations/0004_calendar_recipes.sql` in the Supabase SQL Editor.
+
+## Packages (חבילות)
+
+📦 tab: what was ordered, from where, delivery company, tracking number (one tap opens tracking:
+Israel Post numbers go to Israel Post, others to 17track), pickup point and pickup code (shown large),
+expected date and status (ordered → on the way → waiting for pickup → collected). Works offline.
+
+Needs a database update once: run `supabase/migrations/0005_packages.sql` (safe before or after 0004).
+
+## Links for a helper bot (e.g. a WhatsApp agent that uses the site)
+
+Each link opens the section with an empty form ready to fill; every field has a visible name.
+
+| Link | Opens |
+| --- | --- |
+| `/` | Shopping list: field "פריט" (Item), button "הוספה" (Add) |
+| `/#recipes/new` | New recipe: שם המתכון, מצרכים (one per line), אופן ההכנה, דקות, מנות, תגיות, קישור → שמירה |
+| `/#calendar/new` | New event: מה, תאריך, משעה, עד שעה, כל היום, מי, חוזר, איפה, הערות → שמירה |
+| `/#packages/new` | New package: מה הוזמן, מאיפה, חברת משלוחים, מספר מעקב, סטטוס, תאריך צפוי, נקודת איסוף, קוד איסוף → שמירה |

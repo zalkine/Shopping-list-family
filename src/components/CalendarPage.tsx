@@ -21,14 +21,14 @@ import { missingTable } from '../lib/sharedTable'
 const WINDOW_DAYS = 60
 const REPEATS: Repeat[] = ['none', 'weekly', 'monthly', 'yearly']
 
-export function CalendarPage({ familyId }: { familyId: string }) {
+export function CalendarPage({ familyId, startNew = false }: { familyId: string; startNew?: boolean }) {
   const { t, lang } = useI18n()
   const events = useSharedTable<CalEvent>('events', familyId)
   const people = usePeople(familyId)
   const [from, setFrom] = useState(today)
   const [days, setDays] = useState(WINDOW_DAYS)
   const [person, setPerson] = useState<string | null>(null)
-  const [editing, setEditing] = useState<CalEvent | 'new' | null>(null)
+  const [editing, setEditing] = useState<CalEvent | 'new' | null>(startNew ? 'new' : null)
   const [status, setStatus] = useState('')
 
   const to = addDays(from, days)

@@ -22,13 +22,13 @@ export type Recipe = Row & {
 const lines = (s: string) => s.split('\n').map((l) => l.trim()).filter(Boolean)
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0591-\u05C7\u0300-\u036f]/g, '')
 
-export function RecipesPage({ familyId, onOpenList }: { familyId: string; onOpenList: () => void }) {
+export function RecipesPage({ familyId, onOpenList, startNew = false }: { familyId: string; onOpenList: () => void; startNew?: boolean }) {
   const { t } = useI18n()
   const recipes = useSharedTable<Recipe>('recipes', familyId)
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [editing, setEditing] = useState<Recipe | 'new' | null>(null)
+  const [editing, setEditing] = useState<Recipe | 'new' | null>(startNew ? 'new' : null)
   const [status, setStatus] = useState('')
 
   const open = recipes.rows.find((r) => r.id === openId) ?? null

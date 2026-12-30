@@ -326,7 +326,7 @@ ul.people li:first-child { border-top: 0; }
 main.with-tabs { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 .tabbar {
   position: fixed; inset-inline: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
@@ -395,3 +395,23 @@ ul.ingredients label { margin: 0; padding: 8px 0; color: var(--text); font-size:
 input.check.small { width: 24px; height: 24px; }
 input.check.small::after { width: 6px; height: 11px; }
 .steps { white-space: pre-wrap; line-height: 1.7; overflow-wrap: anywhere; }
+
+/* ---------- Packages ---------- */
+li.item.pkg { padding: 0; display: block; }
+.pkg-icon { font-size: 1.4rem; line-height: 1.3; flex: 0 0 auto; }
+.status-pill { padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: var(--surface-2); color: var(--muted); }
+.status-pill.s-shipped { background: color-mix(in srgb, #2563eb 14%, var(--surface)); color: color-mix(in srgb, #1d4ed8 85%, var(--text)); }
+.status-pill.s-arrived { background: color-mix(in srgb, #d97706 18%, var(--surface)); color: color-mix(in srgb, #92400e 85%, var(--text)); }
+.status-pill.s-collected { background: var(--accent-soft); color: var(--accent-strong); }
+li.pkg.status-arrived { box-shadow: inset 4px 0 0 #d97706; }
+li.pkg.status-collected .item-name { color: var(--muted); }
+.pickup-code {
+  flex: 0 0 auto; display: grid; justify-items: center; padding: 4px 10px; border-radius: 12px;
+  background: color-mix(in srgb, #d97706 12%, var(--surface)); border: 1px dashed color-mix(in srgb, #d97706 50%, var(--line));
+}
+.pickup-code .muted { font-size: 0.7rem; }
+.pickup-code strong { font-size: 1.25rem; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.pkg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 14px 10px; padding-inline-start: 50px; }
+.pkg-actions a.link-button { display: inline-flex; align-items: center; text-decoration: none; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem !important; }
+.chip.collect { margin-inline-start: auto; border-color: var(--accent); color: var(--accent-strong); font-weight: 600; }
