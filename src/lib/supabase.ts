@@ -9,19 +9,7 @@ export const supabase = createClient(url ?? 'http://localhost', key ?? 'missing'
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
 })
 
-export type Item = {
-  id: string
-  list_id: string
-  family_id: string
-  name: string
-  quantity: string | null
-  note: string | null
-  added_by: string | null
-  added_by_name: string | null
-  created_at: string
-  bought_at: string | null
-  bought_by_name: string | null
-}
+export type { Item } from './types'
 
 export type Member = {
   user_id: string

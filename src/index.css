@@ -313,3 +313,11 @@ ul.people li:first-child { border-top: 0; }
 .otp-form input.code { letter-spacing: 0.3em; text-align: center; font-size: 1.2rem; }
 .otp-form .link-button { align-self: center; }
 [dir='rtl'] .phone-number { text-align: right; }
+
+/* ---------- Offline / sync ---------- */
+.sync-note {
+  margin: 0 4px 10px; padding: 8px 12px; border-radius: 12px; font-size: 0.85rem;
+  background: var(--accent-soft); color: var(--accent-strong);
+}
+.sync-note.offline { background: color-mix(in srgb, #d18a00 14%, var(--surface)); color: color-mix(in srgb, #8a5a00 85%, var(--text)); }
+.pending-mark { font-size: 0.75rem; opacity: 0.8; }

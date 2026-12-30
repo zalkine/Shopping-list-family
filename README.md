@@ -60,6 +60,19 @@ Stack: React + Vite (frontend), Supabase (database, Google login, live updates),
 
 ---
 
+## Works offline
+Each phone keeps its own copy of the list, so the app opens instantly and you can add, tick,
+delete and change categories with no connection (in the supermarket basement, for example).
+Changes wait on the phone (marked ⏳) and sync by themselves as soon as there's internet.
+
+When family members change the list at the same time:
+- The same item added on two phones is merged into one.
+- Ticking / unticking: the last change to reach the server wins.
+- An item deleted by someone else stays deleted, even if you ticked it offline.
+
+The logic is in [`src/lib/offline.ts`](src/lib/offline.ts) (tested in `api/_lib/offline.test.ts`).
+Signing out removes the saved copy from the phone.
+
 ## Categories (supermarket sections + pharmacy)
 Items are sorted automatically by name into supermarket sections (fruit & veg, bread, dairy, meat,
 pantry, snacks, drinks, frozen, paper & cleaning, general) and **Pharmacy**. Anything unclear goes to

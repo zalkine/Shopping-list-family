@@ -27,7 +27,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Only cache the app shell; list data always comes live from the server.
+        // Cache the app shell so it opens offline; the list itself is kept by src/lib/offline.ts.
         navigateFallbackDenylist: [/^\/auth/, /^\/api\//, /\.html$/],
       },
     }),

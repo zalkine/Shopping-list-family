@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorText, supabase, type Item } from '../lib/supabase'
+import {
+  applyOps,
+  enqueue,
+  flush,
+  loadCache,
+  loadOutbox,
+  newId,
+  saveCache,
+  saveOutbox,
+  type Cache,
+  type Op,
+  type ViewItem,
+} from '../lib/offline'
+import { fetchAll, supabaseRemote } from '../lib/remote'
 import { useI18n, type TKey } from '../lib/i18n'
 import {
   CATEGORIES,
@@ -13,24 +27,23 @@ import {
 } from '../lib/categories'
 import { Avatar, EmptyCart, PlusIcon } from './ui'
 
-// Bought items stay visible (to undo mistakes) for this long.
-const BOUGHT_VISIBLE_HOURS = 12
-
 type StoreFilter = 'all' | Store
 const FILTER_KEY = 'store-filter'
 const catKey = (id: CategoryId) => `cat_${id}` as TKey
 
 export function ShoppingList({ familyId }: { familyId: string }) {
   const { t } = useI18n()
-  const [listId, setListId] = useState<string | null>(null)
-  const [items, setItems] = useState<Item[] | null>(null)
-  const [suggestions, setSuggestions] = useState<string[]>([])
+  // The device's copy of the list + changes not yet sent. Read synchronously: the list shows instantly.
+  const [cache, setCache] = useState<Cache>(() => loadCache(familyId))
+  const [outbox, setOutboxState] = useState<Op[]>(() => loadOutbox(familyId))
+  const outboxRef = useRef(outbox)
+  const cacheRef = useRef(cache)
+  const [offline, setOffline] = useState(() => !navigator.onLine)
+  const overridesOkRef = useRef(true)
   const [name, setName] = useState('')
   const [quantity, setQuantity] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [overrides, setOverrides] = useState<Map<string, string>>(new Map())
-  const [overridesOk, setOverridesOk] = useState(true)
   const [newCategory, setNewCategory] = useState<'auto' | CategoryId>('auto')
   const [filter, setFilter] = useState<StoreFilter>(() => {
     const saved = localStorage.getItem(FILTER_KEY)
@@ -38,58 +51,86 @@ export function ShoppingList({ familyId }: { familyId: string }) {
   })
   const nameInput = useRef<HTMLInputElement>(null)
 
-  const loadOverrides = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('category_overrides')
-      .select('name_key, category')
-      .eq('family_id', familyId)
-    if (error) {
-      // Table not created yet (migration 0003 not run): automatic categories still work.
-      setOverridesOk(false)
+  const setOutbox = useCallback(
+    (next: Op[]) => {
+      outboxRef.current = next
+      saveOutbox(familyId, next)
+      setOutboxState(next)
+    },
+    [familyId],
+  )
+  const updateCache = useCallback(
+    (patch: Partial<Cache>) => {
+      const next = { ...cacheRef.current, ...patch }
+      cacheRef.current = next
+      saveCache(familyId, next)
+      setCache(next)
+    },
+    [familyId],
+  )
+
+  // One sync at a time; a request made meanwhile runs right after.
+  const running = useRef(false)
+  const again = useRef(false)
+  const sync = useCallback(async () => {
+    if (running.current) {
+      again.current = true
       return
     }
-    setOverridesOk(true)
-    setOverrides(new Map((data as { name_key: string; category: string }[]).map((r) => [r.name_key, r.category])))
-  }, [familyId])
+    running.current = true
+    try {
+      do {
+        again.current = false
+        const remote = supabaseRemote(familyId)
 
-  const loadItems = useCallback(async () => {
-    const since = new Date(Date.now() - BOUGHT_VISIBLE_HOURS * 3600_000).toISOString()
-    const { data, error } = await supabase
-      .from('items')
-      .select('*')
-      .eq('family_id', familyId)
-      .or(`bought_at.is.null,bought_at.gte.${since}`)
-      .order('created_at', { ascending: true })
-    if (error) setError(errorText(error))
-    else setItems(data as Item[])
-  }, [familyId])
+        // 1. Send changes made on this device.
+        const sent = outboxRef.current
+        if (sent.length) {
+          const r = await flush(remote, sent, cacheRef.current.listId)
+          const sentIds = new Set(sent.map((o) => o.opId))
+          const remap = (o: Op): Op => ('id' in o && r.merged.has(o.id) ? { ...o, id: r.merged.get(o.id)! } : o)
+          // Keep what couldn't be sent, plus anything added while we were sending.
+          setOutbox([...r.remaining, ...outboxRef.current.filter((o) => !sentIds.has(o.opId)).map(remap)])
+          if (r.rejected.length) {
+            const categoryRejected = r.rejected.some((x) => x.op.kind === 'category')
+            setError(categoryRejected && !overridesOkRef.current ? t('categoriesUnavailable') : r.rejected[0].message)
+          }
+          if (r.remaining.length) {
+            setOffline(true)
+            break
+          }
+        }
 
-  const loadSuggestions = useCallback(async () => {
-    const { data } = await supabase.rpc('item_suggestions', { p_limit: 300 })
-    if (data) setSuggestions((data as { name: string }[]).map((r) => r.name))
-  }, [])
+        // 2. Get everyone else's changes.
+        const fresh = await fetchAll(familyId, cacheRef.current.listId)
+        if (!fresh) {
+          setOffline(true)
+          break
+        }
+        setOffline(false)
+        overridesOkRef.current = fresh.overridesOk
+        updateCache({
+          listId: fresh.listId,
+          items: fresh.items,
+          overrides: fresh.overrides ?? cacheRef.current.overrides,
+          suggestions: fresh.suggestions ?? cacheRef.current.suggestions,
+          syncedAt: new Date().toISOString(),
+        })
+      } while (again.current)
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      running.current = false
+    }
+  }, [familyId, setOutbox, t, updateCache])
 
   useEffect(() => {
-    supabase
-      .from('lists')
-      .select('id')
-      .eq('family_id', familyId)
-      .order('created_at')
-      .limit(1)
-      .single()
-      .then(({ data, error }) => {
-        if (error) setError(errorText(error))
-        else setListId(data.id as string)
-      })
-    loadItems()
-    loadSuggestions()
-    loadOverrides()
-
+    sync()
     // Live updates from other family members.
     let timer: ReturnType<typeof setTimeout> | undefined
     const refresh = () => {
       clearTimeout(timer)
-      timer = setTimeout(loadItems, 150)
+      timer = setTimeout(sync, 150)
     }
     const channel = supabase
       .channel(`items-${familyId}`)
@@ -97,102 +138,87 @@ export function ShoppingList({ familyId }: { familyId: string }) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'category_overrides', filter: `family_id=eq.${familyId}` },
-        () => loadOverrides(),
+        refresh,
       )
       .subscribe()
-    const onVisible = () => document.visibilityState === 'visible' && loadItems()
+    const onVisible = () => document.visibilityState === 'visible' && sync()
+    const onOnline = () => sync()
+    const onOffline = () => setOffline(true)
     document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('online', loadItems)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    // Phones don't always report the connection coming back: retry while something is waiting.
+    const retry = setInterval(() => {
+      if (document.visibilityState === 'visible' && outboxRef.current.length) sync()
+    }, 15_000)
     return () => {
       clearTimeout(timer)
+      clearInterval(retry)
       supabase.removeChannel(channel)
       document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', loadItems)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
     }
-  }, [familyId, loadItems, loadSuggestions, loadOverrides])
+  }, [familyId, sync])
 
   useEffect(() => localStorage.setItem(FILTER_KEY, filter), [filter])
 
-  /** Saves the family's category choice for this item name (or clears it if it matches the guess). */
-  async function saveCategory(itemName: string, category: CategoryId): Promise<boolean> {
+  /** Records a change on this device right away, then tries to send it. */
+  function commit(op: Op) {
+    setOutbox(enqueue(outboxRef.current, op))
+    sync()
+  }
+
+  const view = applyOps(familyId, cache.listId, cache.items, cache.overrides, outbox)
+  const items: ViewItem[] | null = cache.syncedAt || outbox.length || offline ? view.items : null
+  const overrides = view.overrides
+  const suggestions = cache.suggestions
+
+  function saveCategory(itemName: string, category: CategoryId) {
     const key = nameKey(itemName)
-    if (!key) return true
-    const isGuess = category === guessCategory(itemName)
-    setOverrides((m) => {
-      const next = new Map(m)
-      if (isGuess) next.delete(key)
-      else next.set(key, category)
-      return next
-    })
-    const { error } = isGuess
-      ? await supabase.from('category_overrides').delete().eq('family_id', familyId).eq('name_key', key)
-      : await supabase
-          .from('category_overrides')
-          .upsert({ family_id: familyId, name_key: key, category, updated_at: new Date().toISOString() })
-    if (error) {
-      setError(overridesOk ? errorText(error) : t('categoriesUnavailable'))
-      loadOverrides()
-      return false
-    }
-    return true
+    if (!key) return
+    commit({ kind: 'category', opId: newId(), key, category: category === guessCategory(itemName) ? null : category })
   }
 
-  async function changeCategory(item: Item, category: CategoryId) {
+  function changeCategory(item: Item, category: CategoryId) {
     setError(null)
-    if (await saveCategory(item.name, category)) {
-      setStatus(t('movedTo', { name: item.name, cat: t(catKey(category)) }))
-    }
+    saveCategory(item.name, category)
+    setStatus(t('movedTo', { name: item.name, cat: t(catKey(category)) }))
   }
 
-  async function addItem(e: FormEvent) {
+  function addItem(e: FormEvent) {
     e.preventDefault()
     const n = name.trim()
-    if (!n || !listId) return
+    if (!n) return
     setError(null)
-    const existing = items?.find((i) => !i.bought_at && i.name.toLowerCase() === n.toLowerCase())
+    const existing = items?.find((i) => !i.bought_at && nameKey(i.name) === nameKey(n))
     if (existing) {
       setStatus(t('alreadyOnList', { name: existing.name }))
       setName('')
       setQuantity('')
       return
     }
-    const { error } = await supabase
-      .from('items')
-      .insert({ list_id: listId, family_id: familyId, name: n, quantity: quantity.trim() || null })
-    if (error) {
-      setError(errorText(error))
-      return
-    }
-    if (newCategory !== 'auto' && newCategory !== categoryFor(n, overrides)) await saveCategory(n, newCategory)
     const cat = newCategory === 'auto' ? categoryFor(n, overrides) : newCategory
+    commit({ kind: 'add', opId: newId(), id: newId(), name: n, quantity: quantity.trim() || null, at: new Date().toISOString(), by: null })
+    if (newCategory !== 'auto' && newCategory !== categoryFor(n, overrides)) saveCategory(n, newCategory)
     setStatus(`${t('added', { name: n })} · ${categoryById(cat)!.emoji} ${t(catKey(cat))}`)
     setName('')
     setQuantity('')
     setNewCategory('auto')
     nameInput.current?.focus()
-    loadItems()
-    if (!suggestions.some((s) => s.toLowerCase() === n.toLowerCase())) setSuggestions((s) => [...s, n])
+    if (!suggestions.some((s) => s.toLowerCase() === n.toLowerCase())) updateCache({ suggestions: [...suggestions, n] })
   }
 
-  async function toggleBought(item: Item, bought: boolean) {
+  function toggleBought(item: Item, bought: boolean) {
     setError(null)
-    setItems((list) => list?.map((i) => (i.id === item.id ? { ...i, bought_at: bought ? new Date().toISOString() : null } : i)) ?? null)
-    const { error } = await supabase
-      .from('items')
-      .update({ bought_at: bought ? new Date().toISOString() : null })
-      .eq('id', item.id)
-    if (error) setError(errorText(error))
-    else setStatus(t(bought ? 'markedBought' : 'markedNotBought', { name: item.name }))
-    loadItems()
+    commit({ kind: 'bought', opId: newId(), id: item.id, bought, at: new Date().toISOString() })
+    setStatus(t(bought ? 'markedBought' : 'markedNotBought', { name: item.name }))
   }
 
-  async function deleteItem(item: Item) {
+  function deleteItem(item: Item) {
     setError(null)
-    setItems((list) => list?.filter((i) => i.id !== item.id) ?? null)
-    const { error } = await supabase.from('items').delete().eq('id', item.id)
-    if (error) setError(errorText(error))
-    else setStatus(t('deleted', { name: item.name }))
-    loadItems()
+    commit({ kind: 'delete', opId: newId(), id: item.id })
+    setStatus(t('deleted', { name: item.name }))
   }
 
   const toBuy = items?.filter((i) => !i.bought_at) ?? []
@@ -264,7 +290,7 @@ export function ShoppingList({ familyId }: { familyId: string }) {
             </option>
           ))}
         </select>
-        <button type="submit" className="primary add-button" disabled={!listId}>
+        <button type="submit" className="primary add-button">
           <PlusIcon />
           <span>{t('add')}</span>
         </button>
@@ -274,6 +300,11 @@ export function ShoppingList({ familyId }: { familyId: string }) {
         {status}
       </p>
       {error && <p role="alert" className="alert">{t('error', { msg: error })}</p>}
+      {(offline || outbox.length > 0) && (
+        <p className={offline ? 'sync-note offline' : 'sync-note'} role="status">
+          {offline ? `📴 ${t('offlineNote')}` : `⏳ ${t('syncingNote', { n: outbox.length })}`}
+        </p>
+      )}
 
       {items === null ? (
         <p>{t('loading')}</p>
@@ -352,7 +383,7 @@ export function ShoppingList({ familyId }: { familyId: string }) {
 }
 
 type RowProps = {
-  item: Item
+  item: ViewItem
   category?: CategoryId
   onCategory?: (item: Item, category: CategoryId) => void
   onToggle: (item: Item, bought: boolean) => void
@@ -384,6 +415,11 @@ function ItemRow({ item, category, onCategory, onToggle, onDelete }: RowProps) {
         <span className="meta" id={`${id}-meta`}>
           {who && <Avatar name={who} size={18} />}
           <span>{meta}</span>
+          {item.pending && (
+            <span className="pending-mark" title={t('pendingSync')} aria-label={t('pendingSync')}>
+              ⏳
+            </span>
+          )}
         </span>
       </label>
       {category && onCategory && (
