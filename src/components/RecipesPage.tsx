@@ -5,6 +5,7 @@ import { addToShoppingList } from '../lib/remote'
 import { ingredientToItem } from '../lib/ingredients'
 import type { Row } from '../lib/sharedTable'
 import { PlusIcon } from './ui'
+import { recipeCounts } from '../lib/recipeCounts'
 import { SyncNote } from './SyncNote'
 import { missingTable } from '../lib/sharedTable'
 
@@ -32,10 +33,11 @@ export function RecipesPage({ familyId, onOpenList, startNew = false }: { family
   const [status, setStatus] = useState('')
 
   const open = recipes.rows.find((r) => r.id === openId) ?? null
-  const tags = [...new Set(recipes.rows.flatMap((r) => r.tags))].sort((a, b) => a.localeCompare(b))
+  const counts = recipeCounts(recipes.rows)
+  const UNTAGGED = '\u0000untagged'
   const q = norm(query.trim())
   const shown = recipes.rows
-    .filter((r) => !tag || r.tags.includes(tag))
+    .filter((r) => !tag || (tag === UNTAGGED ? r.tags.length === 0 : r.tags.includes(tag)))
     .filter((r) => !q || norm(`${r.title} ${r.ingredients} ${r.tags.join(' ')}`).includes(q))
     .sort((a, b) => a.title.localeCompare(b.title))
 
@@ -126,13 +128,29 @@ export function RecipesPage({ familyId, onOpenList, startNew = false }: { family
             onChange={(e) => setQuery(e.target.value)}
             dir="auto"
           />
-          {tags.length > 0 && (
+          <p className="recipe-total" aria-live="polite">
+            {t('recipesTotal', { n: counts.total })}
+            {(tag || q) && shown.length !== counts.total ? ` · ${t('recipesShown', { n: shown.length })}` : ''}
+          </p>
+          {counts.tags.length > 0 && (
             <div className="store-filter" role="group" aria-label={t('rTags')}>
-              {[null, ...tags].map((g) => (
-                <button key={g ?? '*'} type="button" className={tag === g ? 'chip active' : 'chip'} aria-pressed={tag === g} onClick={() => setTag(g)}>
-                  {g ?? t('allTags')}
-                </button>
-              ))}
+              {([[null, counts.total], ...counts.tags, ...(counts.untagged ? [[UNTAGGED, counts.untagged]] : [])] as [string | null, number][]).map(
+                ([g, n]) => {
+                  const label = g === null ? t('allTags') : g === UNTAGGED ? t('untagged') : g
+                  return (
+                    <button
+                      key={g ?? '*'}
+                      type="button"
+                      className={tag === g ? 'chip active' : 'chip'}
+                      aria-pressed={tag === g}
+                      aria-label={t('tagCount', { name: label, n })}
+                      onClick={() => setTag(g)}
+                    >
+                      {label} <span className="count-badge">{n}</span>
+                    </button>
+                  )
+                },
+              )}
             </div>
           )}
         </>
